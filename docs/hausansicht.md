@@ -57,6 +57,24 @@ Presets als einstellbare Zahlen anbietet. Better Thermostat tut das. Bei
 anderen Thermostaten stellst du die Presets weiter dort ein, wo du es bisher
 getan hast.
 
+## Ein ganzes Stockwerk auf einmal
+
+Ein Klick auf den Namen eines Stockwerks, erkennbar am kleinen
+Regler-Symbol, öffnet ein Fenster für alle Räume dieses Stockwerks:
+
+![Ganzes Stockwerk schalten](assets/stockwerk.webp){ loading=lazy }
+
+- Ein **Modus** wie Komfort, Eco oder Schlafen gilt sofort für alle Räume,
+  deren Thermostat ihn anbietet. Räume, die ausgeschaltet sind, bleiben aus.
+- **Alle aus** schaltet die Heizung in jedem Raum des Stockwerks aus,
+  **Alle an** schaltet sie wieder ein.
+- Darunter steht je Raum, was gerade gilt. So siehst du gleich, ob alle
+  Thermostate mitgemacht haben.
+
+Das wirkt wie im Raumfenster direkt auf die Thermostate. Sind Zeitpläne
+oder Regeln scharf geschaltet, stellen sie die Räume bei ihrem nächsten
+Wechsel wieder um.
+
 ## Haus anordnen
 
 Der Stift oben rechts startet den Bearbeitungsmodus.

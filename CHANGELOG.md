@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0-beta.1
+
+- House view: a click on the name of a floor opens a window for all its
+  rooms at once: set one preset for every room, switch all off, switch all
+  on. A list shows what applies to each room afterwards. Rooms that are off
+  keep being off when a preset is chosen.
+
 ## 0.15.0-beta.1
 
 - Room window: the presets show their temperature, and a small gear opens a

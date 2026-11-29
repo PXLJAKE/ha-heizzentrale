@@ -137,13 +137,15 @@ const hass = () => ({ states: { ...states }, language: q.get("lang") || "de", ca
     return { plants: [plant] };
   },
   formatEntityAttributeValue: (_s, _a, v) => (q.get("lang") === "en" ? v : PRESETS[v] ?? v),
-  callService: async (_d, service, data) => {
+  callService: async (_d, service, all) => { for (const id of [all.entity_id].flat()) {
+    const data = { ...all, entity_id: id };
     const old = states[data.entity_id];
     if (service === "set_temperature") states[data.entity_id] = { ...old, attributes: { ...old.attributes, temperature: data.temperature } };
     if (service === "set_preset_mode") states[data.entity_id] = { ...old, attributes: { ...old.attributes, preset_mode: data.preset_mode } };
     if (service === "set_hvac_mode") states[data.entity_id] = { ...old, state: data.hvac_mode };
     if (service === "set_value") states[data.entity_id] = { ...old, state: String(data.value) };
     if (service === "select_option") states[data.entity_id] = { ...old, state: data.option };
+    }
     card.hass = hass();
   } });
 card.hass = hass();

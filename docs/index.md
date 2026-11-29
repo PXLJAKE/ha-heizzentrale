@@ -24,6 +24,8 @@ anlegst, ganz ohne eigene Automationen.
   gerade passiert und warum.
 - **Raumfenster**: Solltemperatur, Preset und Ein/Aus direkt am Raum,
   dazu die Temperaturen für Komfort, Eco und Schlafen je Raum.
+- **Ganzes Stockwerk**: ein Klick auf den Namen stellt alle Räume auf einen
+  Modus oder schaltet sie aus und wieder ein.
 - **Zeitpläne** für einzelne Räume oder ganze Stockwerke.
 - **Abwesenheit**: Räume absenken, wenn bestimmte Personen oder Handys weg
   sind.

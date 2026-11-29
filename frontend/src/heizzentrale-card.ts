@@ -126,6 +126,8 @@ interface CardConfig {
 
 type Selection =
   | { kind: "circuit" | "room" | "buffer" | "source" | "pump"; id: string }
+  // A whole floor; the empty id stands for the rooms without a floor.
+  | { kind: "floor"; id: string }
   | { kind: "mode" };
 
 // Colours per circuit: taken from the theme where possible so the card fits
@@ -652,6 +654,7 @@ class HeizzentraleHouseCard extends LitElement {
           ? this._renderSettings(plant, colors)
           : html`${empty ? nothing : this._renderHouse(plant, colors)}
             ${this._renderExplanation(plant)} ${this._renderRoomDialog(plant, colors)}
+            ${this._renderFloorDialog(plant)}
             ${this._renderSensorDialog(plant)}`}
       </ha-card>
     `;
@@ -731,7 +734,17 @@ class HeizzentraleHouseCard extends LitElement {
                 : ""}"
               data-floor=${floorId}
             >
-              ${name ? html`<div class="floor-name">${name}</div>` : nothing}
+              ${!name
+                ? nothing
+                : edit || !rooms.some((room) => room.climate_entity)
+                  ? html`<div class="floor-name">${name}</div>`
+                  : html`<button
+                      class="floor-name"
+                      title=${t("floor_actions")}
+                      @click=${() => this._select({ kind: "floor", id: floorId })}
+                    >
+                      ${name}${ICON_SLIDERS}
+                    </button>`}
               <div class="rooms">
                 ${rooms.map((room) => this._renderRoom(plant, room, colors))}
                 ${floorId ? this._renderStoveTiles(floorId) : nothing}
@@ -1464,7 +1477,7 @@ class HeizzentraleHouseCard extends LitElement {
 
   private _renderExplanation(plant: Plant) {
     const selection = this._selection;
-    if (!selection || selection.kind === "room") return nothing;
+    if (!selection || selection.kind === "room" || selection.kind === "floor") return nothing;
     const explained = this._explain(plant, selection);
     if (!explained) return nothing;
     return html`
@@ -1650,6 +1663,139 @@ class HeizzentraleHouseCard extends LitElement {
           >
             ${t("open_thermostat")}
           </button>
+        </div>
+      </dialog>
+    `;
+  }
+
+  /** One window for a whole floor: a preset for all rooms, all off, all on. */
+  private _renderFloorDialog(plant: Plant) {
+    const selection = this._selection;
+    if (!selection || selection.kind !== "floor") return nothing;
+    const t = this._t;
+    const known = new Set(plant.floors.map((floor) => floor.id));
+    const floor = plant.floors.find((item) => item.id === selection.id);
+    const rooms = plant.rooms.filter(
+      (room) =>
+        room.climate_entity &&
+        (selection.id ? room.floor === selection.id : !room.floor || !known.has(room.floor)),
+    );
+    if (!rooms.length) return nothing;
+    const close = () => (this._selection = undefined);
+    // Only thermostats that answer take part; the others are listed as such.
+    const items = rooms.map((room) => {
+      const state = this._state(room.climate_entity);
+      const a = state?.attributes ?? {};
+      const modes: string[] = Array.isArray(a.hvac_modes) ? a.hvac_modes : [];
+      return {
+        room,
+        entity: room.climate_entity!,
+        state,
+        a,
+        available: !!state && state.state !== "unavailable" && state.state !== "unknown",
+        off: state?.state === "off",
+        canOff: modes.includes("off"),
+        onMode: ["heat", "auto", "heat_cool"].find((mode) => modes.includes(mode)),
+        presets: (Array.isArray(a.preset_modes) ? a.preset_modes : []).filter(
+          (preset: string) => preset !== "none",
+        ) as string[],
+      };
+    });
+    const live = items.filter((item) => item.available);
+    const running = live.filter((item) => !item.off);
+    const presets = [...new Set(live.flatMap((item) => item.presets))];
+    const toOff = running.filter((item) => item.canOff);
+    const toOn = live.filter((item) => item.off && item.onMode);
+    const setPreset = (preset: string) => {
+      const entity_id = running
+        .filter((item) => item.presets.includes(preset))
+        .map((item) => item.entity);
+      if (entity_id.length)
+        this._call("climate", "set_preset_mode", { entity_id, preset_mode: preset });
+    };
+    const turnOn = () => {
+      // Thermostats differ in what "on" is called, so one call per mode.
+      for (const mode of new Set(toOn.map((item) => item.onMode!))) {
+        this._call("climate", "set_hvac_mode", {
+          entity_id: toOn.filter((item) => item.onMode === mode).map((item) => item.entity),
+          hvac_mode: mode,
+        });
+      }
+    };
+    const title = floor?.name ?? t("other_rooms");
+    const count =
+      rooms.length === 1 ? t("one_room") : t("n_rooms", { count: String(rooms.length) });
+    return html`
+      <dialog class="backdrop" aria-label=${title} @click=${close} @cancel=${close}>
+        <div
+          class="sheet"
+          @click=${(event: Event) => event.stopPropagation()}
+          @keydown=${(event: KeyboardEvent) => event.key === "Escape" && close()}
+        >
+          <div class="sheet-head">
+            <div>
+              <div class="sheet-title">${title}</div>
+              <div class="sheet-sub">${t("floor_all", { count })}</div>
+            </div>
+            <button class="close" aria-label=${t("close")} @click=${close}>✕</button>
+          </div>
+          ${presets.length
+            ? html`<div class="choices">
+                ${presets.map((preset) => {
+                  const offered = running.filter((item) => item.presets.includes(preset));
+                  const all =
+                    offered.length > 0 &&
+                    offered.every((item) => item.a.preset_mode === preset);
+                  return html`<button
+                    class="choice ${all ? "on" : ""}"
+                    ?disabled=${!offered.length}
+                    @click=${() => setPreset(preset)}
+                  >
+                    ${this._presetLabel(offered[0]?.state ?? live[0]?.state, preset)}
+                  </button>`;
+                })}
+              </div>`
+            : nothing}
+          <div class="sheet-actions">
+            <button class="wide" ?disabled=${!toOff.length} @click=${() =>
+              this._call("climate", "set_hvac_mode", {
+                entity_id: toOff.map((item) => item.entity),
+                hvac_mode: "off",
+              })}>
+              ${t("floor_turn_off")}
+            </button>
+            <button class="wide" ?disabled=${!toOn.length} @click=${turnOn}>
+              ${t("floor_turn_on")}
+            </button>
+          </div>
+          <div class="floor-list">
+            ${items.map(
+              (item) =>
+                html`<div class="floor-row ${item.a.hvac_action === "heating" ? "heating" : ""}">
+                  <span class="floor-room">${item.room.name}</span>
+                  <span class="floor-temp"
+                    >${this._format(
+                      typeof item.a.current_temperature === "number"
+                        ? item.a.current_temperature
+                        : undefined,
+                      "",
+                    )}°</span
+                  >
+                  <span class="floor-state"
+                    >${!item.available
+                      ? t("unavailable")
+                      : item.off
+                        ? t("mode_off")
+                        : item.a.preset_mode && item.a.preset_mode !== "none"
+                          ? this._presetLabel(item.state, String(item.a.preset_mode))
+                          : typeof item.a.temperature === "number"
+                            ? `${t("target")} ${this._format(item.a.temperature, "")}°`
+                            : ""}</span
+                  >
+                </div>`,
+            )}
+          </div>
+          <p class="hint">${t("floor_hint")}</p>
         </div>
       </dialog>
     `;
@@ -2229,6 +2375,56 @@ class HeizzentraleHouseCard extends LitElement {
       text-transform: uppercase;
       color: var(--hz-muted);
       margin-bottom: 8px;
+    }
+    button.floor-name {
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    button.floor-name svg {
+      width: 13px;
+      height: 13px;
+      opacity: 0.7;
+    }
+    button.floor-name:hover,
+    button.floor-name:focus-visible {
+      color: var(--primary-text-color);
+    }
+    .floor-list {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.88rem;
+    }
+    .floor-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 7px 2px;
+      border-top: 1px solid var(--hz-edge);
+    }
+    .floor-room {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .floor-temp {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .floor-row.heating .floor-temp {
+      color: var(--hz-hot);
+    }
+    .floor-state {
+      min-width: 5.5em;
+      text-align: right;
+      color: var(--hz-muted);
     }
     .rooms,
     .parts {
@@ -3010,6 +3206,7 @@ class HeizzentraleHouseCard extends LitElement {
 
 const ICON_FLAME = svg`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3.5-1.5 5-2.5 7C8.4 11 9 12.5 9 12.5S7 12 6.6 9.8C4.9 11.600 4 13.700 4 15.500 4 19.100 7.600 22 12 22s8-2.900 8-6.500C20 10.500 14.500 8 12 2z"/></svg>`;
 const ICON_GEAR = svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.800-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.3l-.1.1a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.800l-.1-.1a2 2 0 1 1 2.800-2.800l.1.1a1.700 1.700 0 0 0 1.800.3h.1a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.1a1.700 1.700 0 0 0-.3 1.800v.1a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></svg>`;
+const ICON_SLIDERS = svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>`;
 const ICON_PENCIL = svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.500 6.500l4 4"/></svg>`;
 const ICON_HOME = svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.500"/><path d="M5.500 10v10h13V10"/></svg>`;
 const ICON_WINDOW = svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/></svg>`;

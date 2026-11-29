@@ -119,6 +119,13 @@ const en = {
   why: "What is happening",
   room_turn_off: "Switch heating off in this room",
   room_turn_on: "Switch heating on in this room",
+  floor_actions: "Switch all rooms of this floor",
+  floor_all: "All {count} at once",
+  floor_turn_off: "All off",
+  floor_turn_on: "All on",
+  unavailable: "not reachable",
+  floor_hint:
+    "A mode only changes rooms that are switched on. Schedules and rules change the rooms again at their next switch.",
   open_thermostat: "Open thermostat details",
   preset_temps: "Adjust temperatures",
   preset_temps_hint:
@@ -427,6 +434,13 @@ const de: typeof en = {
   why: "Was gerade passiert",
   room_turn_off: "Heizung in diesem Raum ausschalten",
   room_turn_on: "Heizung in diesem Raum einschalten",
+  floor_actions: "Alle Räume dieses Stockwerks schalten",
+  floor_all: "Alle {count} auf einmal",
+  floor_turn_off: "Alle aus",
+  floor_turn_on: "Alle an",
+  unavailable: "nicht erreichbar",
+  floor_hint:
+    "Ein Modus ändert nur Räume, die eingeschaltet sind. Zeitpläne und Regeln stellen die Räume bei ihrem nächsten Wechsel wieder um.",
   open_thermostat: "Details zum Thermostat öffnen",
   preset_temps: "Temperaturen anpassen",
   preset_temps_hint:
