@@ -2,7 +2,7 @@
 
 !!! warning "Beta"
     Heizzentrale ist in Entwicklung. Diese Seite beschreibt den Stand der
-    Version 0.15.
+    Version 0.16.
 
 ## Das gibt es
 
@@ -10,6 +10,7 @@
 - Hausansicht als Karte und als Seite in der Seitenleiste
 - Raumfenster mit Solltemperatur, Preset, Ein und Aus
 - Temperaturen der Presets je Raum anpassen
+- Ganzes Stockwerk auf einmal: Modus für alle Räume, alle aus, alle an
 - Zeitpläne, Abwesenheitsregeln, Ofenregeln
 - Räume anordnen, zusätzliche Fühler
 - Spreizung je Strang als Sensor

@@ -25,6 +25,8 @@ stove rules right in the view, without writing automations.
 - **Plain explanations**: click any part to read what is happening and why.
 - **Room window**: target temperature, preset, on and off, and the
   temperature behind each preset per room.
+- **Whole floor**: a click on the floor name sets one preset for all its
+  rooms or switches them all off and on.
 - **Schedules** for single rooms or whole floors.
 - **Absence rules**: turn rooms down while chosen people or phones are away.
 - **Stoves**: turn rooms down while a wood stove burns.

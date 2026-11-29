@@ -14,6 +14,8 @@ const { chromium } = require("playwright");
     ["raum-angeklickt-handy", { width: 390, height: 844 }, "?select=room:r9"],
     ["raum-temperaturen", { width: 1024, height: 900 }, "?presets=r2&changed=1"],
     ["raum-temperaturen-handy", { width: 390, height: 844 }, "?presets=r2&theme=dark"],
+    ["stockwerk", { width: 1024, height: 900 }, "?select=floor:og"],
+    ["stockwerk-handy", { width: 390, height: 844 }, "?select=floor:eg&theme=dark"],
     ["einrichtung-leer", { width: 390, height: 844 }, "?empty=1"],
     ["einrichtung-unterwegs", { width: 1024, height: 900 }, "?view=settings&partial=1"],
     ["einstellungen", { width: 1024, height: 900 }, "?view=settings"],
@@ -45,7 +47,7 @@ const { chromium } = require("playwright");
       await page.close();
       continue;
     }
-    await page.screenshot({ path: `${out}/${name}.png`, fullPage: !name.startsWith("raum") });
+    await page.screenshot({ path: `${out}/${name}.png`, fullPage: !/^(raum|stockwerk)/.test(name) });
     await page.close();
   }
   await browser.close();
