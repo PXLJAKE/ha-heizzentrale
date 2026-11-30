@@ -23,6 +23,7 @@ export interface AbsenceRule {
   name: string;
   entities: string[];
   delay_min: number;
+  home_zones?: string[];
   rooms: string[];
   floors: string[];
   action: string;
@@ -510,6 +511,38 @@ export class HeizzentraleControl extends LitElement {
       .sort((a, b) => this._entityName(a).localeCompare(this._entityName(b)));
   }
 
+  /** Zones besides home in which the people of a rule count as present. */
+  private _homeZonePicker(draft: AbsenceRule, change: (zones: string[]) => void) {
+    const t = this.t;
+    const tracked = draft.entities.some((entity) =>
+      ["person", "device_tracker"].includes(entity.split(".", 1)[0]),
+    );
+    const chosen = draft.home_zones ?? [];
+    const zones = Object.keys(this.hass?.states ?? {})
+      .filter((entity) => entity.startsWith("zone.") && entity !== "zone.home")
+      .sort((a, b) => this._entityName(a).localeCompare(this._entityName(b)));
+    if (!tracked || (!zones.length && !chosen.length)) return nothing;
+    const shown = [...zones, ...chosen.filter((zone) => !zones.includes(zone))];
+    return html`
+      <div class="label">${t("rule_home_zones")}</div>
+      <p class="hint first">${t("rule_home_zones_hint")}</p>
+      <div class="choices">
+        ${shown.map((zone) => {
+          const on = chosen.includes(zone);
+          return html`<button
+            class="choice ${on ? "on" : ""}"
+            aria-pressed=${on}
+            title=${zone}
+            @click=${() =>
+              change(on ? chosen.filter((other) => other !== zone) : [...chosen, zone])}
+          >
+            ${this._entityName(zone)}
+          </button>`;
+        })}
+      </div>
+    `;
+  }
+
   private _ruleSentence(rule: AbsenceRule): string {
     const t = this.t;
     const who = rule.entities.map((entity) => this._entityName(entity)).join(` ${t("and")} `);
@@ -598,6 +631,7 @@ export class HeizzentraleControl extends LitElement {
               </option>`,
           )}
         </select>
+        ${this._homeZonePicker(draft, (home_zones) => update({ home_zones }))}
         <label class="field inline">
           <span class="label">${t("rule_delay")}</span>
           <input

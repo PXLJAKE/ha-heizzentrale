@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0-beta.2
+
+- Absence rules: new choice "These zones count as home too". People and
+  phones in a ticked zone count as present, not only in Home. Useful when
+  another zone covers the house, for example the round zones Shape Zones
+  creates: Home Assistant then sometimes shows that zone's name instead of
+  `home`, and the rule switched the rooms down although someone was home.
+
 ## 0.16.0-beta.1
 
 - House view: a click on the name of a floor opens a window for all its
