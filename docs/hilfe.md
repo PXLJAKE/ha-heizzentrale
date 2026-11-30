@@ -37,6 +37,10 @@ Schau den Zustand der gewählten Geräte in Home Assistant an. Die Regel
 greift nur, wenn **alle** weg sind und die Wartezeit um ist. `unavailable`
 zählt als anwesend.
 
+Greift sie, obwohl du zuhause bist, zeigt deine Person vermutlich den
+Namen einer anderen Zone statt `home`. Hak diese Zone in der Regel unter
+**Diese Zonen zählen auch als zuhause** an.
+
 ## Ich will Heizzentrale entfernen
 
 Stelle vorher den Betriebsmodus auf „Beobachtet“ und Zeitpläne sowie den

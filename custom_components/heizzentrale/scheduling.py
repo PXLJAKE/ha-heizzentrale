@@ -13,7 +13,7 @@ action chosen for each of them.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -84,17 +84,20 @@ def next_point(
     return best
 
 
-def is_present(entity_id: str, state: str | None) -> bool | None:
+def is_present(
+    entity_id: str, state: str | None, home_zones: Collection[str] = ()
+) -> bool | None:
     """Whether a person or device counts as present. None means unknown.
 
-    People and device trackers are present when ``home``; any other zone is
-    away. Everything else (a switch, a helper, a network sensor) is present
+    People and device trackers are present when ``home`` or in one of
+    ``home_zones`` (zone names the rule also counts as home); any other
+    zone is away. Everything else (a switch, a helper, a network sensor) is present
     when ``on``.
     """
     if state is None or state.lower() in _UNKNOWN_STATES:
         return None
     if entity_id.split(".", 1)[0] in _TRACKER_DOMAINS:
-        return state == "home"
+        return state == "home" or state in home_zones
     return state.lower() in _PRESENT_STATES
 
 

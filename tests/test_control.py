@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+import voluptuous as vol
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import CONF_NAME
@@ -16,6 +17,8 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+
+from custom_components.heizzentrale.control import RULE_SCHEMA
 
 from .test_parts import _entry, _setup
 
@@ -175,6 +178,56 @@ async def test_absence_rule_switches_off_and_restores(
         ("set_preset_mode", {"entity_id": "climate.bad", "preset_mode": "comfort"}),
     ]
     assert control.payload()["active_rules"] == []
+
+
+async def test_chosen_zone_counts_as_home(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    calls: list[tuple[str, dict[str, Any]]],
+) -> None:
+    """A zone ticked in the rule (e.g. from Shape Zones) counts as home."""
+    for zone_id, name in (
+        ("zone.home_shape_zones", "Home (Shape Zones)"),
+        ("zone.work_shape_zones", "Work (Shape Zones)"),
+    ):
+        hass.states.async_set(zone_id, "0", {"friendly_name": name, "radius": 100})
+    hass.states.async_set("person.jake", "Home (Shape Zones)")
+    entry, room_id = await _plant(hass)
+    control = entry.runtime_data.manager.control
+    rule = {
+        "id": "r1",
+        "name": "Jake weg",
+        "entities": ["person.jake"],
+        "delay_min": 10,
+        "home_zones": ["zone.home_shape_zones"],
+        "rooms": [room_id],
+        "floors": [],
+        "action": "off",
+    }
+    await control.async_save(True, None, [rule])
+    assert control.rules[0]["home_zones"] == ["zone.home_shape_zones"]
+
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == []  # at home, shown under the ticked zone's name
+    assert control.payload()["active_rules"] == []
+
+    hass.states.async_set("person.jake", "Work (Shape Zones)")
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert control.payload()["active_rules"] == ["r1"]
+
+
+def test_rule_home_zones_must_be_zones() -> None:
+    rule = {"id": "r1", "name": "x", "entities": ["person.jake"], "action": "off"}
+    assert RULE_SCHEMA(rule)["home_zones"] == []
+    assert RULE_SCHEMA({**rule, "home_zones": ["zone.haustur"]})["home_zones"] == [
+        "zone.haustur"
+    ]
+    with pytest.raises(vol.Invalid):
+        RULE_SCHEMA({**rule, "home_zones": ["sensor.not_a_zone"]})
 
 
 async def test_settings_survive_reload(hass: HomeAssistant) -> None:

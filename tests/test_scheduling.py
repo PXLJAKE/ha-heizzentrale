@@ -52,6 +52,11 @@ def test_is_present() -> None:
     assert is_present("binary_sensor.phone_online", "off") is False
     assert is_present("person.jake", "unavailable") is None
     assert is_present("person.jake", None) is None
+    near_home = {"Home (Shape Zones)"}
+    assert is_present("person.jake", "Home (Shape Zones)", near_home) is True
+    assert is_present("person.jake", "Home (Shape Zones)") is False
+    assert is_present("person.jake", "Work", near_home) is False
+    assert is_present("binary_sensor.x", "Home (Shape Zones)", near_home) is False
 
 
 def test_rule_needs_everyone_away_for_the_delay() -> None:

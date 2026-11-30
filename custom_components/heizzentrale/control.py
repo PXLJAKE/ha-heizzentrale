@@ -117,6 +117,11 @@ RULE_SCHEMA = vol.Schema(
         vol.Optional("delay_min", default=0): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=1440)
         ),
+        # Zones besides home in which people and phones count as present,
+        # e.g. a larger zone drawn around the house.
+        vol.Optional("home_zones", default=list): vol.All(
+            [cv.entity_domain("zone")], vol.Length(max=20)
+        ),
         vol.Optional("rooms", default=list): _TARGETS,
         vol.Optional("floors", default=list): _TARGETS,
         vol.Required("action"): _action,
@@ -454,9 +459,17 @@ class ControlEngine:
         active: list[dict[str, Any]] = []
         for rule in self.rules:
             readings: list[tuple[bool | None, float]] = []
+            # A person in one of these zones shows the zone's name as state.
+            home_zones = {
+                zone.name
+                for zone_id in rule.get("home_zones", [])
+                if (zone := self.hass.states.get(zone_id)) is not None
+            }
             for entity_id in rule["entities"]:
                 state = self.hass.states.get(entity_id)
-                present = is_present(entity_id, state.state if state else None)
+                present = is_present(
+                    entity_id, state.state if state else None, home_zones
+                )
                 age = (now - state.last_changed).total_seconds() if state else 0.0
                 readings.append((present, age))
             # A rule that already applied keeps applying while everyone is
