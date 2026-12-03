@@ -22,6 +22,8 @@ const { chromium } = require("playwright");
     ["einstellungen-handy-dunkel", { width: 390, height: 844 }, "?view=settings&theme=dark"],
     ["zeitplaene-abwesenheit", { width: 1024, height: 900 }, "?view=settings", "heizzentrale-control"],
     ["zeitplan-bearbeiten-handy", { width: 390, height: 844 }, "?view=settings&edit=schedule", "heizzentrale-control"],
+    ["wochenplan", { width: 1024, height: 900 }, "?view=settings&edit=week", "heizzentrale-control .editor"],
+    ["wochenplan-block-handy", { width: 390, height: 844 }, "?view=settings&edit=week&block=1&theme=dark", "heizzentrale-control .editor"],
     ["wuerde-schalten", { width: 1024, height: 900 }, "?would=1&select=circuit:og"],
     ["schaltet", { width: 1024, height: 900 }, "?active=1&select=circuit:dg"],
     ["vorlauf-fenster", { width: 1024, height: 900 }, "?view=settings&tail=1", "heizzentrale-control"],

@@ -8,12 +8,53 @@ dem Zahnrad im Abschnitt **Zeitpläne**.
 ## Anlegen
 
 1. **Neuer Zeitplan** wählen und einen Namen geben.
-2. **Schaltpunkte** hinzufügen. Jeder Schaltpunkt hat Wochentage, eine
-   Uhrzeit und eine Aktion.
+2. Den **Wochenplan** zeichnen, siehe unten.
 3. Unter **Gilt für** Stockwerke oder einzelne Räume antippen.
-4. **Speichern**.
+4. **Speichern**. Vorher wird nichts übernommen.
 
-![Zeitplan bearbeiten](assets/zeitplan-bearbeiten-handy.webp){ width=320 loading=lazy }
+## Wochenplan zeichnen
+
+Ein neuer Zeitplan öffnet als Wochenplan. Jeder **Block** ist eine Zeit mit
+einer Temperatur.
+
+![Wochenplan zeichnen](assets/wochenplan.webp){ loading=lazy }
+
+- **Block anlegen:** auf eine freie Stelle tippen (eine Stunde) oder darüber
+  ziehen.
+- **Block ändern:** antippen. Dann stellst du Von, Bis und die Temperatur
+  mit Plus und Minus ein oder wählst eine der Schnellwahlen. An den Griffen
+  oben und unten ziehst du Start und Ende, der ganze Block lässt sich
+  verschieben. Das Raster sind 15 Minuten.
+- **Tage:** Oben wählst du, ob du jeden Tag einzeln, Mo–Fr und das
+  Wochenende oder die ganze Woche auf einmal zeichnest. **Kopieren**
+  überträgt einen Tag auf andere, **Vorlage** setzt einen üblichen Tag ein,
+  **Rückgängig** nimmt den letzten Schritt zurück.
+- **Außerhalb der Blöcke** gilt, was du darunter wählst: ein Preset wie Eco,
+  eine feste Temperatur oder Aus.
+
+![Block bearbeiten](assets/wochenplan-block-handy.webp){ width=320 loading=lazy }
+
+Die Schnellwahlen sind die Preset-Temperaturen des ersten Raums, für den der
+Plan gilt, zum Beispiel „Komfort 22 °C“. Bietet das Thermostat keine an,
+stehen dort Komfort 21, Eco 19 und Nacht 17 Grad.
+
+Der Wochenplan-Editor stammt aus
+[Schedule Painter](https://github.com/PXLJAKE/ha-schedule-painter) und ist in
+Heizzentrale eingebaut. Du musst dafür nichts zusätzlich installieren.
+
+## Schaltpunkte statt Wochenplan
+
+Unter **Schreibweise** stellst du einen Zeitplan auf **Schaltpunkte** um.
+Das brauchst du, wenn der Plan zwischen mehreren Presets wechseln oder Räume
+ein- und ausschalten soll, denn Blöcke tragen nur Temperaturen.
+
+![Schaltpunkte bearbeiten](assets/zeitplan-bearbeiten-handy.webp){ width=320 loading=lazy }
+
+Jeder Schaltpunkt hat Wochentage, eine Uhrzeit und eine Aktion. Ein
+Wochenplan lässt sich jederzeit in Schaltpunkte umwandeln. Zurück geht es,
+solange die Schaltpunkte nur Temperaturen und höchstens eine andere Aktion
+nutzen. Zeitpläne aus früheren Versionen bleiben Schaltpunkte und laufen
+unverändert weiter.
 
 ## Aktionen
 
@@ -26,12 +67,14 @@ dem Zahnrad im Abschnitt **Zeitpläne**.
 
 ## Regeln
 
+- Ein Block gilt von seinem Anfang bis zu seinem Ende, danach gilt wieder
+  die Einstellung für außerhalb der Blöcke.
 - Ein Schaltpunkt gilt ab seiner Uhrzeit bis zum nächsten. Die Woche läuft
   durch: Montag früh gilt noch der letzte Punkt vom Sonntag.
 - Ein Zeitplan für einen **einzelnen Raum hat Vorrang** vor dem seines
   Stockwerks.
-- Stellst du ein Thermostat **von Hand** um, bleibt das bis zum nächsten
-  Schaltpunkt so.
+- Stellst du ein Thermostat **von Hand** um, bleibt das, bis der nächste
+  Block beginnt oder endet oder der nächste Schaltpunkt kommt.
 - Bietet ein Thermostat ein Preset nicht an, wird es dort ausgelassen.
 
 ## Erst ansehen, dann anwenden

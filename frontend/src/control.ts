@@ -3,6 +3,9 @@
 
 import { LitElement, css, html, nothing } from "lit";
 import type { TextKey } from "./i18n";
+import { emptyWeek, nowIn, type Week } from "./vendor/schedule-painter/model";
+import { formatClock, pointsToWeek, weekGroups, weekToPoints } from "./week";
+import "./week-editor";
 
 export interface SwitchPoint {
   days: number[];
@@ -14,6 +17,10 @@ export interface Schedule {
   id: string;
   name: string;
   points: SwitchPoint[];
+  /** Drawn in the week editor: blocks with a temperature per day. */
+  week?: Week;
+  /** What applies outside the blocks of the week. */
+  base?: string;
   rooms: string[];
   floors: string[];
 }
@@ -89,12 +96,17 @@ interface Named {
 
 interface PlantLike {
   entry_id: string;
-  rooms: (Named & { climate_entity?: string | null; floor?: string | null })[];
+  rooms: (Named & {
+    climate_entity?: string | null;
+    floor?: string | null;
+    preset_entities?: Record<string, string>;
+  })[];
   floors: Named[];
 }
 
 interface HassLike {
   states: Record<string, { state: string; attributes: Record<string, any> }>;
+  config?: { time_zone?: string };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   formatEntityAttributeValue?(state: any, attribute: string, value?: unknown): string;
 }
@@ -110,6 +122,8 @@ const DAY_KEYS: TextKey[] = [
   "day_5",
   "day_6",
 ];
+/** What a block of the week editor carries. */
+const WEEK_VALUE = { key: "temperature", unit: "°C", min: 5, max: 30, step: 0.5, default: 21 };
 const PRESENCE_CLASSES = new Set(["presence", "connectivity", "occupancy"]);
 
 function newId(): string {
@@ -179,6 +193,11 @@ export class HeizzentraleControl extends LitElement {
   private _stove?: Stove;
   private _error?: string;
   private _busy = false;
+  /**
+   * The week as it was when the editor opened. The week editor gets only this
+   * one: handing every change back to it would empty its undo history.
+   */
+  private _seed?: { id: string; week: Week };
 
   private async _save(change: Partial<Control>): Promise<boolean> {
     if (!this.hass || !this.plant) return false;
@@ -344,18 +363,42 @@ export class HeizzentraleControl extends LitElement {
       <li>
         <div class="row-main">
           <span class="row-name">${schedule.name || t("unnamed")}</span>
-          <button class="link" @click=${() => (this._schedule = structuredClone(schedule))}>
+          <button
+            class="link"
+            @click=${() => {
+              this._seed = undefined;
+              this._schedule = structuredClone(schedule);
+            }}
+          >
             ${t("edit")}
           </button>
         </div>
-        ${points.length
-          ? points.map(
-              (point) =>
-                html`<div class="row-detail">
-                  ${daysLabel(point.days, t)} ${point.time} · ${this._label(point.action)}
-                </div>`,
-            )
-          : html`<div class="row-warn">${t("no_points")}</div>`}
+        ${schedule.week
+          ? html`${weekGroups(schedule.week).map(
+                (group) =>
+                  html`<div class="row-detail">
+                    ${daysLabel(group.days, t)}:
+                    ${group.blocks
+                      .map(
+                        (block) =>
+                          `${formatClock(block.from)}–${formatClock(block.to)} ${this._label(
+                            `temperature:${block.data?.temperature}`,
+                          )}`,
+                      )
+                      .join(", ")}
+                  </div>`,
+              )}
+              <div class="row-detail">
+                ${t("week_else")} ${this._label(schedule.base ?? "off")}
+              </div>`
+          : points.length
+            ? points.map(
+                (point) =>
+                  html`<div class="row-detail">
+                    ${daysLabel(point.days, t)} ${point.time} · ${this._label(point.action)}
+                  </div>`,
+              )
+            : html`<div class="row-warn">${t("no_points")}</div>`}
         <div class="row-detail">${t("applies_to")} ${this._targetNames(schedule)}</div>
       </li>
     `;
@@ -370,10 +413,15 @@ export class HeizzentraleControl extends LitElement {
       });
     const existing = this.control?.schedules.some((item) => item.id === draft.id);
     const save = async () => {
-      const clean = {
-        ...draft,
+      const clean: Schedule = {
+        id: draft.id,
         name: draft.name.trim(),
-        points: draft.points.filter((point) => point.days.length),
+        rooms: draft.rooms,
+        floors: draft.floors,
+        // The points of a drawn week are worked out by Heizzentrale itself.
+        ...(draft.week
+          ? { points: [], week: draft.week, base: draft.base ?? this._defaultBase() }
+          : { points: draft.points.filter((point) => point.days.length) }),
       };
       const others = (this.control?.schedules ?? []).filter((item) => item.id !== draft.id);
       const list = existing
@@ -393,6 +441,122 @@ export class HeizzentraleControl extends LitElement {
             @input=${(event: Event) => update({ name: (event.target as HTMLInputElement).value })}
           />
         </label>
+        ${this._renderKind(draft, update)}
+        ${draft.week ? this._renderWeek(draft, update) : this._renderPoints(draft, update, setPoint)}
+        <div class="label">${t("applies_to")}</div>
+        <p class="hint first">${t("assign_hint")}</p>
+        ${this._targetPicker(draft, (rooms, floors) => update({ rooms, floors }))}
+        ${this._renderEditorButtons(save, () => (this._schedule = undefined), existing
+          ? async () => {
+              const list = (this.control?.schedules ?? []).filter((item) => item.id !== draft.id);
+              if (await this._save({ schedules: list })) this._schedule = undefined;
+            }
+          : undefined)}
+      </div>
+    `;
+  }
+
+  private _defaultBase(): string {
+    return this._presets().includes("eco") ? "preset:eco" : "temperature:17";
+  }
+
+  /** Draw the week or list switch points: the two ways to write a schedule. */
+  private _renderKind(draft: Schedule, update: (change: Partial<Schedule>) => void) {
+    const t = this.t;
+    const asWeek = draft.week
+      ? undefined
+      : draft.points.length
+        ? pointsToWeek(draft.points)
+        : { week: emptyWeek(), base: this._defaultBase() };
+    return html`
+      <div class="label">${t("kind")}</div>
+      <div class="choices">
+        <button
+          class="choice ${draft.week ? "on" : ""}"
+          aria-pressed=${!!draft.week}
+          ?disabled=${!draft.week && !asWeek}
+          @click=${() => {
+            if (draft.week || !asWeek) return;
+            this._seed = { id: draft.id, week: asWeek.week };
+            update({ week: asWeek.week, base: asWeek.base, points: [] });
+          }}
+        >
+          ${t("kind_week")}
+        </button>
+        <button
+          class="choice ${draft.week ? "" : "on"}"
+          aria-pressed=${!draft.week}
+          @click=${() => {
+            if (!draft.week) return;
+            const points = weekToPoints(draft.week, draft.base ?? this._defaultBase());
+            this._seed = undefined;
+            update({ week: undefined, base: undefined, points });
+          }}
+        >
+          ${t("kind_points")}
+        </button>
+      </div>
+      ${!draft.week && !asWeek ? html`<p class="hint">${t("kind_week_impossible")}</p>` : nothing}
+    `;
+  }
+
+  /** Temperatures offered as quick picks: the presets of the first room that shows them. */
+  private _quickPicks(draft: Schedule): { name: string; value: number }[] {
+    const t = this.t;
+    const rooms = (this.plant?.rooms ?? []).filter(
+      (room) =>
+        draft.rooms.includes(room.id) || (!!room.floor && draft.floors.includes(room.floor)),
+    );
+    for (const room of rooms.length ? rooms : (this.plant?.rooms ?? [])) {
+      const climate = room.climate_entity ? this.hass?.states[room.climate_entity] : undefined;
+      const order: string[] = Array.isArray(climate?.attributes.preset_modes)
+        ? climate!.attributes.preset_modes
+        : [];
+      const picks = Object.entries(room.preset_entities ?? {})
+        .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+        .map(([preset, entity]) => ({
+          name: actionLabel(`preset:${preset}`, t, this.hass, room.climate_entity),
+          value: Number(this.hass?.states[entity]?.state),
+        }))
+        .filter((pick) => Number.isFinite(pick.value));
+      if (picks.length) return picks;
+    }
+    return [
+      { name: t("pick_comfort"), value: 21 },
+      { name: t("pick_eco"), value: 19 },
+      { name: t("pick_night"), value: 17 },
+    ];
+  }
+
+  private _renderWeek(draft: Schedule, update: (change: Partial<Schedule>) => void) {
+    const t = this.t;
+    if (this._seed?.id !== draft.id) this._seed = { id: draft.id, week: draft.week! };
+    return html`
+      <p class="hint first">${t("week_hint")}</p>
+      <heizzentrale-week-editor
+        .week=${this._seed.week}
+        .value=${WEEK_VALUE}
+        .presets=${this._quickPicks(draft)}
+        .lang=${this.language ?? "en"}
+        .now=${nowIn(this.hass?.config?.time_zone)}
+        @week-changed=${(event: CustomEvent<{ week: Week }>) =>
+          update({ week: event.detail.week })}
+      ></heizzentrale-week-editor>
+      <div class="label">${t("week_base")}</div>
+      <p class="hint first">${t("week_base_hint")}</p>
+      <div class="point-line">
+        ${this._actionPicker(draft.base ?? this._defaultBase(), (base) => update({ base }))}
+      </div>
+    `;
+  }
+
+  private _renderPoints(
+    draft: Schedule,
+    update: (change: Partial<Schedule>) => void,
+    setPoint: (index: number, change: Partial<SwitchPoint>) => void,
+  ) {
+    const t = this.t;
+    return html`
         <div class="label">${t("points")}</div>
         <p class="hint first">${t("points_hint")}</p>
         ${draft.points.map(
@@ -457,16 +621,6 @@ export class HeizzentraleControl extends LitElement {
         >
           + ${t("add_point")}
         </button>
-        <div class="label">${t("applies_to")}</div>
-        <p class="hint first">${t("assign_hint")}</p>
-        ${this._targetPicker(draft, (rooms, floors) => update({ rooms, floors }))}
-        ${this._renderEditorButtons(save, () => (this._schedule = undefined), existing
-          ? async () => {
-              const list = (this.control?.schedules ?? []).filter((item) => item.id !== draft.id);
-              if (await this._save({ schedules: list })) this._schedule = undefined;
-            }
-          : undefined)}
-      </div>
     `;
   }
 
@@ -1001,7 +1155,16 @@ export class HeizzentraleControl extends LitElement {
               class="wide"
               @click=${() => {
                 this._error = undefined;
-                this._schedule = { id: newId(), name: "", points: [], rooms: [], floors: [] };
+                this._seed = undefined;
+                this._schedule = {
+                  id: newId(),
+                  name: "",
+                  points: [],
+                  week: emptyWeek(),
+                  base: this._defaultBase(),
+                  rooms: [],
+                  floors: [],
+                };
               }}
             >
               + ${t("add_schedule")}
@@ -1337,6 +1500,10 @@ export class HeizzentraleControl extends LitElement {
     }
     input.short {
       width: 84px;
+    }
+    heizzentrale-week-editor {
+      --wp-height: 440px;
+      margin: 4px 0 6px;
     }
     .point {
       display: flex;

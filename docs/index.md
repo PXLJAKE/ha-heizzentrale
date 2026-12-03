@@ -26,7 +26,8 @@ anlegst, ganz ohne eigene Automationen.
   dazu die Temperaturen für Komfort, Eco und Schlafen je Raum.
 - **Ganzes Stockwerk**: ein Klick auf den Namen stellt alle Räume auf einen
   Modus oder schaltet sie aus und wieder ein.
-- **Zeitpläne** für einzelne Räume oder ganze Stockwerke.
+- **Zeitpläne** für einzelne Räume oder ganze Stockwerke, als Wochenplan
+  gezeichnet oder als Schaltpunkte.
 - **Abwesenheit**: Räume absenken, wenn bestimmte Personen oder Handys weg
   sind.
 - **Öfen**: Räume absenken oder ausschalten, solange ein Schwedenofen brennt.

@@ -857,3 +857,88 @@ async def test_preset_number_gives_the_target(hass: HomeAssistant) -> None:
     assert control._action_target(room, "preset:eco") == 17.0
     hass.states.async_set("number.bad_comfort", "unavailable")
     assert control._action_target(room, "preset:comfort") == 20.0
+
+
+async def test_week_schedule_is_turned_into_points(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+    calls: list[tuple[str, dict[str, Any]]],
+) -> None:
+    """A drawn week is stored as it is and applied through its points."""
+    entry = _entry(ROOM)
+    await _setup(hass, entry)
+    # The login must happen after the setup and before the clock is moved.
+    client = await hass_ws_client(hass)
+    # 07:00 local time on a Thursday.
+    freezer.move_to(dt_util.as_utc(dt_util.parse_datetime("2026-11-26 07:00:00")))
+    room_id = next(iter(entry.subentries))
+    week = {
+        "thursday": [
+            {"from": 1020, "to": 1320, "data": {"temperature": 20}},
+            {"from": 360, "to": 480, "data": {"temperature": 21.5}},
+        ]
+    }
+    schedule = {
+        "id": "w1",
+        "name": "Woche",
+        "rooms": [room_id],
+        "week": week,
+        "base": "preset:eco",
+        # Whatever the card sends as points is replaced.
+        "points": [{"days": [0], "time": "01:00", "action": "off"}],
+    }
+    await client.send_json_auto_id(
+        {
+            "type": "heizzentrale/control/save",
+            "entry_id": entry.entry_id,
+            "enabled": True,
+            "schedules": [schedule],
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"], response
+    (stored,) = response["result"]["schedules"]
+    assert stored["base"] == "preset:eco"
+    assert [block["from"] for block in stored["week"]["thursday"]] == [360, 1020]
+    assert stored["week"]["monday"] == []
+    assert stored["points"] == [
+        {"days": [3], "time": "06:00", "action": "temperature:21.5"},
+        {"days": [3], "time": "08:00", "action": "preset:eco"},
+        {"days": [3], "time": "17:00", "action": "temperature:20"},
+        {"days": [3], "time": "22:00", "action": "preset:eco"},
+    ]
+    assert calls[-1] == (
+        "set_temperature",
+        {"entity_id": "climate.bad", "temperature": 21.5},
+    )
+
+    for bad in (
+        # Blocks overlap.
+        {
+            **schedule,
+            "week": {
+                "monday": [
+                    {"from": 0, "to": 600, "data": {"temperature": 20}},
+                    {"from": 500, "to": 700, "data": {"temperature": 21}},
+                ]
+            },
+        },
+        # A block without a length.
+        {
+            **schedule,
+            "week": {"monday": [{"from": 60, "to": 60, "data": {"temperature": 20}}]},
+        },
+        # A week without a base action.
+        {key: value for key, value in schedule.items() if key != "base"},
+        # A day that does not exist.
+        {**schedule, "week": {"someday": []}},
+    ):
+        await client.send_json_auto_id(
+            {
+                "type": "heizzentrale/control/save",
+                "entry_id": entry.entry_id,
+                "schedules": [bad],
+            }
+        )
+        assert not (await client.receive_json())["success"]

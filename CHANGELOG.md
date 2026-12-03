@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0-beta.1
+
+- Schedules can be drawn as a week: blocks with a temperature per day, with
+  the week editor of Schedule Painter built in (paint, move and resize
+  blocks, day groups, copy, templates, undo). A base action applies outside
+  the blocks. New schedules start this way.
+- Switch points stay available under "Written as"; existing schedules keep
+  working unchanged. A week can be turned into switch points, and back as
+  long as the points only use temperatures and at most one other action.
+- Quick picks in the week editor come from the preset temperatures of the
+  schedule's rooms.
+
 ## 0.16.0-beta.2
 
 - Absence rules: new choice "These zones count as home too". People and
