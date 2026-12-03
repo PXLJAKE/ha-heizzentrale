@@ -27,7 +27,9 @@ stove rules right in the view, without writing automations.
   temperature behind each preset per room.
 - **Whole floor**: a click on the floor name sets one preset for all its
   rooms or switches them all off and on.
-- **Schedules** for single rooms or whole floors.
+- **Schedules** for single rooms or whole floors, drawn as a week with the
+  editor of [Schedule Painter](https://github.com/PXLJAKE/ha-schedule-painter)
+  or written as switch points.
 - **Absence rules**: turn rooms down while chosen people or phones are away.
 - **Stoves**: turn rooms down while a wood stove burns.
 - **Arrange the house** by drag and drop and add extra sensors to any tile.

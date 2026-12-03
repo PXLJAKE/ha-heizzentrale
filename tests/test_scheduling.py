@@ -13,6 +13,7 @@ from custom_components.heizzentrale.scheduling import (
     parse_time,
     rule_active,
     stove_burning,
+    week_points,
 )
 
 WORKDAYS = [0, 1, 2, 3, 4]
@@ -107,3 +108,78 @@ def test_stove_beats_schedule_but_not_absence() -> None:
     assert got is not None and got.source == SOURCE_SCHEDULE
     got = desired_for_room("wohnen", "eg", [schedule], [rule], 0, 600, [stove])
     assert got is not None and got.source == SOURCE_ABSENCE
+
+
+def _block(start: int, end: int, temperature: float) -> dict:
+    return {"from": start, "to": end, "data": {"temperature": temperature}}
+
+
+def test_week_points_follow_the_blocks() -> None:
+    week = {
+        "monday": [_block(360, 480, 21), _block(1020, 1320, 21.5)],
+        "tuesday": [_block(360, 480, 21)],
+    }
+    points = week_points(week, "preset:eco")
+    assert points == [
+        {"days": [0, 1], "time": "06:00", "action": "temperature:21"},
+        {"days": [0, 1], "time": "08:00", "action": "preset:eco"},
+        {"days": [0], "time": "17:00", "action": "temperature:21.5"},
+        {"days": [0], "time": "22:00", "action": "preset:eco"},
+    ]
+    assert action_at(points, 0, 359) == "preset:eco"  # from Tuesday, a week ago
+    assert action_at(points, 0, 360) == "temperature:21"
+    assert action_at(points, 0, 480) == "preset:eco"
+    assert action_at(points, 0, 1319) == "temperature:21.5"
+    assert action_at(points, 6, 700) == "preset:eco"
+
+
+def test_week_points_join_blocks_and_cross_midnight() -> None:
+    week = {
+        # Two blocks that touch: no base in between.
+        "friday": [_block(600, 720, 20), _block(720, 1440, 22)],
+        # The night goes on on Saturday, then the base returns.
+        "saturday": [_block(0, 120, 22)],
+        # Sunday runs to midnight; Monday is empty, so the base starts there.
+        "sunday": [_block(1380, 1440, 19)],
+    }
+    points = week_points(week, "off")
+    assert {"days": [4], "time": "12:00", "action": "off"} not in points
+    assert action_at(points, 4, 719) == "temperature:20"
+    assert action_at(points, 4, 720) == "temperature:22"
+    assert action_at(points, 5, 60) == "temperature:22"
+    assert action_at(points, 5, 120) == "off"
+    assert action_at(points, 6, 1439) == "temperature:19"
+    assert action_at(points, 0, 0) == "off"
+    assert {"days": [0], "time": "00:00", "action": "off"} in points
+
+
+def test_week_without_blocks_is_the_base() -> None:
+    points = week_points({}, "temperature:17")
+    assert points == [{"days": [0], "time": "00:00", "action": "temperature:17"}]
+    assert action_at(points, 3, 600) == "temperature:17"
+
+
+def test_week_points_match_the_week_minute_by_minute() -> None:
+    week = {
+        "monday": [_block(0, 15, 18), _block(15, 30, 19), _block(900, 1440, 21)],
+        "tuesday": [_block(0, 300, 21), _block(301, 302, 23)],
+        "thursday": [_block(1425, 1440, 16)],
+        "friday": [_block(0, 1440, 20)],
+        "saturday": [_block(0, 1440, 20)],
+        "sunday": [_block(720, 721, 25)],
+    }
+    keys = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+    points = week_points(week, "preset:away")
+    for day, key in enumerate((*keys, "sunday")):
+        for minute in range(1440):
+            inside = [
+                block
+                for block in week.get(key, [])
+                if block["from"] <= minute < block["to"]
+            ]
+            wanted = (
+                f"temperature:{inside[0]['data']['temperature']}"
+                if inside
+                else "preset:away"
+            )
+            assert action_at(points, day, minute) == wanted, (key, minute)

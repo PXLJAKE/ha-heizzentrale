@@ -4,6 +4,10 @@ A schedule is a list of switch points. A point names the weekdays and the
 time it starts on and the action that applies from then on, until the next
 point. An action is a thermostat preset such as ``comfort`` or ``off``.
 
+A schedule can also be drawn as a week: blocks with a temperature per day
+and a base action that applies outside the blocks. Such a week is turned
+into switch points here, so everything else only knows switch points.
+
 An absence rule names people or devices. Once all of them have been away for
 the given time, its rooms get the rule's action and the schedule waits.
 
@@ -20,6 +24,15 @@ from typing import Any
 ACTION_OFF = "off"
 MINUTES_PER_DAY = 24 * 60
 MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY
+DAY_KEYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
 
 SOURCE_SCHEDULE = "schedule"
 SOURCE_ABSENCE = "absence"
@@ -42,6 +55,47 @@ def parse_time(value: str) -> int:
     if not (0 <= int(hours) < 24 and 0 <= int(minutes) < 60):
         raise ValueError(value)
     return result
+
+
+def week_points(week: Mapping[str, Any], base: str) -> list[dict[str, Any]]:
+    """Switch points that do what a drawn week says.
+
+    Each block starts with a point for its temperature. Where it ends and no
+    other block follows at once, a point for the base action follows, also
+    across midnight and from Sunday to Monday. A week without blocks is the
+    base action all the time. Points with the same time and action on several
+    days come out as one point.
+    """
+    days: dict[tuple[int, str], set[int]] = {}
+
+    def add(day: int, minute: int, action: str) -> None:
+        days.setdefault((minute, action), set()).add(day)
+
+    blocks = [
+        sorted(week.get(key, ()), key=lambda block: block["from"]) for key in DAY_KEYS
+    ]
+    for day, today in enumerate(blocks):
+        for block in today:
+            add(day, block["from"], f"temperature:{block['data']['temperature']:g}")
+            end = block["to"]
+            if end >= MINUTES_PER_DAY:
+                after = (day + 1) % 7
+                if not any(other["from"] == 0 for other in blocks[after]):
+                    add(after, 0, base)
+            elif not any(other["from"] == end for other in today):
+                add(day, end, base)
+    if not days:
+        add(0, 0, base)
+    return [
+        {
+            "days": sorted(on),
+            "time": f"{minute // 60:02d}:{minute % 60:02d}",
+            "action": action,
+        }
+        for (minute, action), on in sorted(
+            days.items(), key=lambda item: (min(item[1]), item[0])
+        )
+    ]
 
 
 def action_at(

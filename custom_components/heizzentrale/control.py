@@ -37,6 +37,8 @@ from .flow import FlowControl
 from .model import circuit_open, parse_float
 from .preheat import CLOSE_ENOUGH, Learner, lead_minutes
 from .scheduling import (
+    DAY_KEYS,
+    MINUTES_PER_DAY,
     SOURCE_PREHEAT,
     SOURCE_SCHEDULE,
     SOURCE_WINDOW,
@@ -48,6 +50,7 @@ from .scheduling import (
     rule_active,
     schedule_for_room,
     stove_burning,
+    week_points,
 )
 
 if TYPE_CHECKING:
@@ -67,6 +70,7 @@ MAX_SCHEDULES = 30
 MAX_RULES = 30
 MAX_STOVES = 10
 MAX_POINTS = 60
+MAX_BLOCKS = 24
 
 
 def _action(value: Any) -> str:
@@ -96,16 +100,72 @@ POINT_SCHEMA = vol.Schema(
         vol.Required("action"): _action,
     }
 )
-SCHEDULE_SCHEMA = vol.Schema(
+BLOCK_SCHEMA = vol.Schema(
     {
-        vol.Required("id"): _ID,
-        vol.Required("name"): _NAME,
-        vol.Optional("points", default=list): vol.All(
-            [POINT_SCHEMA], vol.Length(max=MAX_POINTS)
+        vol.Required("from"): vol.All(int, vol.Range(min=0, max=MINUTES_PER_DAY - 1)),
+        vol.Required("to"): vol.All(int, vol.Range(min=1, max=MINUTES_PER_DAY)),
+        vol.Required("data"): vol.Schema(
+            {
+                # In the unit of the system, like a "temperature:" action.
+                vol.Required("temperature"): vol.All(
+                    vol.Coerce(float),
+                    vol.Range(min=0, max=99.9),
+                    lambda value: round(value, 1),
+                ),
+            }
         ),
-        vol.Optional("rooms", default=list): _TARGETS,
-        vol.Optional("floors", default=list): _TARGETS,
     }
+)
+
+
+def _day(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Blocks of one day in order; they must not be empty or overlap."""
+    blocks = sorted(value, key=lambda block: block["from"])
+    end = 0
+    for block in blocks:
+        if block["from"] < end or block["to"] <= block["from"]:
+            raise vol.Invalid("blocks overlap or are empty")
+        end = block["to"]
+    return blocks
+
+
+WEEK_SCHEMA = vol.Schema(
+    {
+        vol.Optional(key, default=list): vol.All(
+            [BLOCK_SCHEMA], vol.Length(max=MAX_BLOCKS), _day
+        )
+        for key in DAY_KEYS
+    }
+)
+
+
+def _schedule(value: dict[str, Any]) -> dict[str, Any]:
+    """A drawn week is the truth; its switch points are worked out here."""
+    if "week" not in value:
+        value.pop("base", None)
+        return value
+    if "base" not in value:
+        raise vol.Invalid("a week needs a base action")
+    return {**value, "points": week_points(value["week"], value["base"])}
+
+
+SCHEDULE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Required("id"): _ID,
+            vol.Required("name"): _NAME,
+            vol.Optional("points", default=list): vol.All(
+                [POINT_SCHEMA], vol.Length(max=MAX_POINTS)
+            ),
+            # Drawn in the week editor: blocks per day with a temperature.
+            vol.Optional("week"): WEEK_SCHEMA,
+            # What applies outside the blocks of the week.
+            vol.Optional("base"): _action,
+            vol.Optional("rooms", default=list): _TARGETS,
+            vol.Optional("floors", default=list): _TARGETS,
+        }
+    ),
+    _schedule,
 )
 RULE_SCHEMA = vol.Schema(
     {
