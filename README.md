@@ -8,7 +8,7 @@ Home Assistant integration for water-based heating. It shows your heating
 as a house in cross-section and lets you create schedules, absence rules and
 stove rules right in the view, without writing automations.
 
-**Documentation (German): <https://pxljake.com/projects/Heizzentrale>**
+**Documentation (German): <https://pxljake.com/projects/heizzentrale>**
 
 > **Beta.** Heizzentrale is under development. Features can change. Out of
 > the box it only shows what it would do; thermostats, circuits, pumps and
