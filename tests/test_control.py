@@ -866,12 +866,12 @@ async def test_week_schedule_is_turned_into_points(
     calls: list[tuple[str, dict[str, Any]]],
 ) -> None:
     """A drawn week is stored as it is and applied through its points."""
-    # The login must happen before the clock is moved.
+    entry = _entry(ROOM)
+    await _setup(hass, entry)
+    # The login must happen after the setup and before the clock is moved.
     client = await hass_ws_client(hass)
     # 07:00 local time on a Thursday.
     freezer.move_to(dt_util.as_utc(dt_util.parse_datetime("2026-11-26 07:00:00")))
-    entry = _entry(ROOM)
-    await _setup(hass, entry)
     room_id = next(iter(entry.subentries))
     week = {
         "thursday": [
