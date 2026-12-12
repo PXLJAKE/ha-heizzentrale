@@ -154,6 +154,7 @@ const hass = () => ({ states: { ...states }, language: q.get("lang") || "de", ca
   } });
 card.hass = hass();
 if (q.get("view")) setTimeout(() => { card._view = q.get("view"); }, 300);
+if (q.get("tree")) setTimeout(() => { card._openGroups = new Set(q.get("tree").split(",")); }, 300);
 // ?edit=schedule or ?edit=rule opens the first one in the editor.
 if (q.get("edit")) setTimeout(() => {
   const el = (card.renderRoot ?? card.shadowRoot).querySelector("heizzentrale-control");

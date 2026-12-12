@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { translator, type TextKey } from "./i18n";
 import { actionLabel, type Control } from "./control";
+import { groupRooms } from "./parts";
 
 // ---------------------------------------------------------------------------
 // Types (only what the card needs from Home Assistant)
@@ -191,6 +192,7 @@ class HeizzentraleHouseCard extends LitElement {
     _control: { state: true },
     _edit: { state: true },
     _confirmActive: { state: true },
+    _openGroups: { state: true },
     _drag: { state: true },
     _sensorPlace: { state: true },
     _sensorFilter: { state: true },
@@ -210,6 +212,8 @@ class HeizzentraleHouseCard extends LitElement {
   private _control?: Control;
   private _adviceTimer?: number;
   private _confirmActive = false;
+  /** Circuits whose rooms are shown in the settings; undefined until touched. */
+  private _openGroups?: Set<string>;
   private _edit = false;
   private _drag?: Drag;
   private _sensorPlace?: { place: string; name: string };
@@ -2040,6 +2044,46 @@ class HeizzentraleHouseCard extends LitElement {
     `;
     const join = (parts: (string | false | undefined | null)[]) =>
       parts.filter(Boolean).join(" · ");
+    const groups = groupRooms(plant.circuits, plant.rooms, this._language);
+    const roomRow = (room: Room, circuit?: Circuit) => {
+      const floor = plant.floors.find((item) => item.id === room.floor);
+      const warnings = [
+        ...(circuit || !plant.circuits.length ? [] : [t("warn_no_circuit")]),
+        ...(floor ? [] : [t("warn_no_floor")]),
+      ];
+      return {
+        warnings: warnings.length,
+        row: row(
+          room.name,
+          join([
+            floor?.name,
+            room.window_entities?.length === 1 && t("has_window"),
+            (room.window_entities?.length ?? 0) > 1 &&
+              t("n_windows", { count: String(room.window_entities!.length) }),
+          ]),
+          warnings,
+        ),
+      };
+    };
+    const tree = groups.map((group) => {
+      const circuit = group.circuit;
+      const rows = group.rooms.map((room) => roomRow(room, circuit));
+      const own = circuit
+        ? [
+            ...(circuit.flow_entity && circuit.return_entity ? [] : [t("warn_no_pipe_sensors")]),
+            ...(group.rooms.length ? [] : [t("warn_no_rooms")]),
+          ]
+        : [];
+      return {
+        group,
+        rows,
+        own,
+        notes: own.length + rows.reduce((sum, item) => sum + item.warnings, 0),
+      };
+    });
+    const attention = tree
+      .filter((item) => item.notes > 0)
+      .map((item) => item.group.circuit?.id ?? "");
     return html`
       <div class="settings">
         ${this._renderSetup(plant)}
@@ -2161,49 +2205,69 @@ class HeizzentraleHouseCard extends LitElement {
             ),
           ),
         )}
-        ${section(
-          t("set_circuits"),
-          plant.circuits.map((circuit) => {
-            const count = plant.rooms.filter((room) => room.circuit === circuit.id).length;
-            return row(
-              circuit.name,
-              join([
-                t(`system_${circuit.system_type}` as TextKey),
-                circuit.valve_entity
-                  ? t(circuit.valve_type === "no" ? "valve_no" : "valve_nc")
-                  : t("valve_none"),
-                count === 1 ? t("one_room") : t("n_rooms", { count: String(count) }),
-              ]),
-              [
-                ...(circuit.flow_entity && circuit.return_entity ? [] : [t("warn_no_pipe_sensors")]),
-                ...(count ? [] : [t("warn_no_rooms")]),
-              ],
-              colors.get(circuit.id),
-            );
-          }),
-        )}
-        ${section(
-          t("set_rooms"),
-          plant.rooms.map((room) => {
-            const circuit = plant.circuits.find((item) => item.id === room.circuit);
-            const floor = plant.floors.find((item) => item.id === room.floor);
-            return row(
-              room.name,
-              join([
-                circuit && `${t("circuit")} ${circuit.name}`,
-                floor?.name,
-                room.window_entities?.length === 1 && t("has_window"),
-                (room.window_entities?.length ?? 0) > 1 &&
-                  t("n_windows", { count: String(room.window_entities!.length) }),
-              ]),
-              [
-                ...(circuit || !plant.circuits.length ? [] : [t("warn_no_circuit")]),
-                ...(floor ? [] : [t("warn_no_floor")]),
-              ],
-              circuit ? colors.get(circuit.id) : undefined,
-            );
-          }),
-        )}
+        <section class="set">
+          <h3>${t("set_tree")}</h3>
+          ${groups.length
+            ? html`<div class="tree">
+                  ${tree.map(({ group, rows, own, notes }) => {
+                    const circuit = group.circuit;
+                    const count = group.rooms.length;
+                    const key = circuit?.id ?? "";
+                    // A group that needs attention starts open, so a hint is
+                    // never hidden behind a closed row.
+                    const open = this._openGroups ? this._openGroups.has(key) : notes > 0;
+                    return html`
+                      <details class="group" .open=${open}>
+                        <summary
+                          @click=${(event: Event) => {
+                            event.preventDefault();
+                            const next = new Set(this._openGroups ?? attention);
+                            if (open) next.delete(key);
+                            else next.add(key);
+                            this._openGroups = next;
+                          }}
+                        >
+                          <div class="row-main">
+                            <span class="row-name"
+                              >${circuit
+                                ? html`<span
+                                    class="dot"
+                                    style="background:${colors.get(circuit.id) ?? "transparent"}"
+                                  ></span>`
+                                : nothing}${circuit ? circuit.name : t("no_circuit")}</span
+                            >
+                            <span class="row-detail"
+                              >${join([
+                                circuit && t(`system_${circuit.system_type}` as TextKey),
+                                circuit &&
+                                  (circuit.valve_entity
+                                    ? t(circuit.valve_type === "no" ? "valve_no" : "valve_nc")
+                                    : t("valve_none")),
+                                count === 1
+                                  ? t("one_room")
+                                  : t("n_rooms", { count: String(count) }),
+                                notes === 1 && t("one_note"),
+                                notes > 1 && t("n_notes", { count: String(notes) }),
+                              ])}</span
+                            >
+                          </div>
+                          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M9 6l6 6-6 6" />
+                          </svg>
+                        </summary>
+                        ${own.map((warning) => html`<div class="row-warn own">${warning}</div>`)}
+                        ${rows.length
+                          ? html`<ul>
+                              ${rows.map((item) => item.row)}
+                            </ul>`
+                          : nothing}
+                      </details>
+                    `;
+                  })}
+                </div>
+                <p class="hint">${t("tree_hint")}</p>`
+            : html`<p class="hint">${t("none_yet")}</p>`}
+        </section>
       </div>
     `;
   }
@@ -3107,6 +3171,63 @@ class HeizzentraleHouseCard extends LitElement {
     }
     .set li + li {
       border-top: 1px solid var(--hz-edge);
+    }
+    .tree {
+      background: var(--hz-soft);
+      border: 1px solid var(--hz-edge);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .group + .group {
+      border-top: 1px solid var(--hz-edge);
+    }
+    .group summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .group summary::-webkit-details-marker {
+      display: none;
+    }
+    .group summary:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+    .group summary .row-main {
+      flex: 1;
+      min-width: 0;
+    }
+    .chevron {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      fill: none;
+      stroke: var(--hz-muted);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.15s ease;
+    }
+    .group[open] .chevron {
+      transform: rotate(90deg);
+    }
+    .row-warn.own {
+      margin: -4px 12px 10px;
+    }
+    .group ul {
+      background: none;
+      border: 0;
+      border-top: 1px solid var(--hz-edge);
+      border-radius: 0;
+      padding-left: 14px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .chevron {
+        transition: none;
+      }
     }
     .row-main {
       display: flex;

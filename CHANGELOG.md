@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0-beta.1
+
+- Settings: circuits and rooms are one sorted list. Every circuit is a row
+  that opens and closes, with its rooms below it by name. Rooms without a
+  circuit get a group of their own. A circuit with open hints starts open
+  and shows how many there are.
+
 ## 0.17.0-beta.1
 
 - Schedules can be drawn as a week: blocks with a temperature per day, with

@@ -7,7 +7,7 @@
   "scripts": {
     "build": "esbuild src/heizzentrale-card.ts --bundle --minify --format=esm --target=es2021 --legal-comments=none --outfile=../custom_components/heizzentrale/frontend/heizzentrale-card.js",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild test/week.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.test-build/week.test.mjs && node --test .test-build/week.test.mjs",
+    "test": "esbuild test/week.test.ts test/parts.test.ts --bundle --platform=node --format=esm --log-level=warning --out-extension:.js=.mjs --outdir=.test-build && node --test .test-build/week.test.mjs .test-build/parts.test.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
