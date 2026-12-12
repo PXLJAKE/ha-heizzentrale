@@ -19,6 +19,8 @@ const { chromium } = require("playwright");
     ["einrichtung-leer", { width: 390, height: 844 }, "?empty=1"],
     ["einrichtung-unterwegs", { width: 1024, height: 900 }, "?view=settings&partial=1"],
     ["einstellungen", { width: 1024, height: 900 }, "?view=settings"],
+    ["teile", { width: 1024, height: 900 }, "?view=settings&tree=dg", ".tree"],
+    ["teile-handy", { width: 390, height: 844 }, "?view=settings&tree=og&theme=dark", ".tree"],
     ["einstellungen-handy-dunkel", { width: 390, height: 844 }, "?view=settings&theme=dark"],
     ["zeitplaene-abwesenheit", { width: 1024, height: 900 }, "?view=settings", "heizzentrale-control"],
     ["zeitplan-bearbeiten-handy", { width: 390, height: 844 }, "?view=settings&edit=schedule", "heizzentrale-control"],

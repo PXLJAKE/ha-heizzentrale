@@ -2,7 +2,7 @@
 
 !!! warning "Beta"
     Heizzentrale ist in Entwicklung. Diese Seite beschreibt den Stand der
-    Version 0.17.
+    Version 0.18.
 
 ## Das gibt es
 

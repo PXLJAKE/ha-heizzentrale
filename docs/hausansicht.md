@@ -100,3 +100,18 @@ Das Zahnrad öffnet die Einstellungen: Einrichtung, Betriebsmodus, Sprache,
 und eine Übersicht aller Teile mit Hinweisen, wo noch etwas fehlt.
 
 ![Einstellungen](assets/einstellungen.webp){ loading=lazy }
+
+### Stränge und Räume
+
+Die Räume stehen sortiert unter ihrem Strang. Ein Tipp auf den Strang klappt
+seine Räume auf oder zu, so bleibt die Liste auch mit vielen Räumen kurz.
+Räume ohne Strang sammelt die Gruppe **Ohne Strang**. Fehlt irgendwo etwas,
+ist der Strang von Anfang an aufgeklappt und nennt die Zahl der Hinweise.
+
+![Stränge und Räume](assets/teile.webp){ loading=lazy }
+
+!!! note "Die Liste in Home Assistant"
+    Unter **Geräte & Dienste**, **Heizzentrale** listet Home Assistant alle
+    Teile in einer Reihe nach dem Alphabet. Diese Liste gehört zu Home
+    Assistant, eine Integration kann sie nicht gruppieren. Die sortierte
+    Übersicht findest du deshalb hier in den Einstellungen.
